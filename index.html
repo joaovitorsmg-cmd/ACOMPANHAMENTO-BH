@@ -1374,15 +1374,28 @@ function parseXLSX(file) {
       if (rows.length < 2) { alert('Planilha vazia ou formato inválido.'); return; }
       
       const header = rows[0];
+      // Build column map by header name — resilient to column order changes
+      const col = {};
+      (header||[]).forEach((h,i)=>{ if(h) col[String(h).trim()]=i; });
+      const iEstab  = col['Estabelecimento']  ?? 2;
+      const iDepto  = col['Departamento']     ?? 3;
+      const iMat    = col['Matricula']        ?? 5;
+      const iNome   = col['Nome']             ?? 6;
+      const iRef    = col['Referencia']       ?? 7;
+      const iCargo  = col['Cargo']            ?? 8;
+      const iCred   = col['Credito']          ?? 12;
+      const iDeb    = col['Debito']           ?? 13;
+      const iSaldo  = col['SaldoFinal']       ?? 17;
+      const iSaldoC = col['SaldoColaborador'] ?? 19;
       const data = [];
       let periodo = '';
-      
+
       for (let i=1; i<rows.length; i++) {
         const r = rows[i];
-        if (!r[6]) continue; // sem nome
-        
-        const estab = String(r[2]||'').trim();
-        const depto = String(r[3]||'').trim();
+        if (!r[iNome]) continue; // sem nome
+
+        const estab = String(r[iEstab]||'').trim();
+        const depto = String(r[iDepto]||'').trim();
         // extract filial from Departamento (e.g. "75 - F01 EQUIPE ADMINISTRATIVA")
         let matched = null;
         const deptoMatch = depto.match(/\bF(\d{2})\b/);
@@ -1398,18 +1411,18 @@ function parseXLSX(file) {
           regional = BASE_REGIONAIS.find(b=>b.filial===matched.filial) || null;
         }
         
-        const saldoFinalStr = String(r[17]||'00:00');
-        const saldoColabStr = String(r[19]||'00:00');
+        const saldoFinalStr = String(r[iSaldo]||'00:00');
+        const saldoColabStr = String(r[iSaldoC]||'00:00');
         // Use SaldoColaborador as primary; fallback SaldoFinal
         const saldoStr = saldoColabStr !== '00:00' ? saldoColabStr : saldoFinalStr;
         const saldoMin = timeToMinutes(saldoStr);
-        const creditoMin = timeToMinutes(String(r[12]||'00:00'));
-        
-        const ref = String(r[7]||'');
+        const creditoMin = timeToMinutes(String(r[iCred]||'00:00'));
+
+        const ref = String(r[iRef]||'');
         if (ref && !periodo) periodo = ref;
-        
-        const cargo = String(r[8]||'');
-        const matricula = String(r[5]||'');
+
+        const cargo = String(r[iCargo]||'');
+        const matricula = String(r[iMat]||'');
         
         const obs = getObs(matricula);
         
@@ -1422,12 +1435,12 @@ function parseXLSX(file) {
           auditor: regional ? regional.auditor : (matched.auditor||'Gerente Administrativo'),
           supervisor: regional ? regional.supervisor : (matched.supervisor||'—'),
           gerente: regional ? regional.gerente : (matched.gerente||'—'),
-          nome: String(r[6]||'').trim(),
+          nome: String(r[iNome]||'').trim(),
           matricula,
           cargo,
-          credito: String(r[12]||'00:00'),
+          credito: String(r[iCred]||'00:00'),
           credito_min: creditoMin,
-          debito: String(r[13]||'00:00'),
+          debito: String(r[iDeb]||'00:00'),
           saldo: saldoStr,
           saldo_min: saldoMin,
           status: getStatus(saldoMin),
