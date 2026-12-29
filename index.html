@@ -1086,6 +1086,7 @@ async function saveSnapshot(data, periodo) {
     await sb.from('bh_import_log').insert({ periodo, imported_by_ip: ip, data: logData });
     latestImportInfo = { imported_at: new Date().toISOString(), imported_by_ip: ip, periodo };
     updateBaseInfo();
+    if (showPrevSaldo) { await loadPrevImport(); renderPrevSaldo(); }
   } catch(e) {}
 }
 
@@ -1106,7 +1107,7 @@ async function loadPrevSnapshot(periodo) {
 // ══════════════════════════════════════════════
 let showPrevSaldo = false;
 let prevImportMap = {};
-let prevImportPeriodo = '';
+let prevImportDate = '';
 let latestImportInfo = null;
 let logoClickCount = 0;
 let logoClickTimer = null;
@@ -1123,37 +1124,41 @@ function logoClick() {
 
 async function togglePrevSaldo() {
   showPrevSaldo = !showPrevSaldo;
-  if (showPrevSaldo && !Object.keys(prevImportMap).length) {
+  if (showPrevSaldo) {
     setSyncDot('loading');
     await loadPrevImport();
     setSyncDot('ok');
   }
+  renderPrevSaldo();
+}
+
+function renderPrevSaldo() {
   const th = document.getElementById('th-prev-saldo');
   if (th) {
     th.style.display = showPrevSaldo ? '' : 'none';
-    if (showPrevSaldo && prevImportPeriodo) {
-      const [mm] = prevImportPeriodo.split('/');
-      const meses = ['','Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-      th.textContent = `Saldo Ant. (${meses[+mm]||mm})`;
-    }
+    th.textContent = prevImportDate ? `Saldo Ant. (${prevImportDate})` : 'Saldo Ant.';
   }
   renderTable();
 }
 
+// Exportação anterior = importação mais recente com saldos diferentes da atual
+// (reimportar o mesmo arquivo não conta como nova exportação).
 async function loadPrevImport() {
+  prevImportMap = {};
+  prevImportDate = '';
   if (!sb) return;
   try {
-    const curPeriodo = latestImportInfo?.periodo || '';
-    const q = sb.from('bh_import_log')
-      .select('periodo, data')
+    const { data, error } = await sb.from('bh_import_log')
+      .select('imported_at, data')
       .order('imported_at', { ascending: false })
-      .limit(1);
-    if (curPeriodo) q.neq('periodo', curPeriodo);
-    const { data, error } = await q.single();
-    if (error || !data) return;
-    prevImportPeriodo = data.periodo;
-    prevImportMap = {};
-    (data.data || []).forEach(d => { if (d.matricula) prevImportMap[d.matricula] = d.saldo; });
+      .limit(20);
+    if (error || !data || data.length < 2) return;
+    const saldos = row => JSON.stringify((row.data || []).map(d => [d.matricula, d.saldo]).sort());
+    const atual = saldos(data[0]);
+    const prev = data.find(row => saldos(row) !== atual);
+    if (!prev) return;
+    prevImportDate = new Date(prev.imported_at).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'});
+    (prev.data || []).forEach(d => { if (d.matricula) prevImportMap[d.matricula] = d.saldo; });
   } catch(e) {}
 }
 
